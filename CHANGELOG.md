@@ -7,7 +7,12 @@
   sender.
 - `TinodeConfig.background`: the session says it runs in the background
   (`hi` with `bkg`), so the server defers its online status by 5 seconds and a
-  short fetch never shows the user online.
+  short fetch never shows the user online. Servers up to now ignore it: what
+  shows a user online is attaching `me`, so such a fetch must do without.
+- **Fix:** a reconnect no longer puts the user back in a group they were removed
+  from meanwhile. The server takes attaching as joining, so the client now asks
+  whether they are still in each group before it attaches it again; one they
+  aren't in is in `Connected.lostTopics` with code 404.
 
 Videos.
 

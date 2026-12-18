@@ -15,7 +15,9 @@ final class Connected extends ConnectionStatus {
 
   final LoginResult? login;
 
-  /// Topics that could not be attached again, with the server's refusal.
+  /// Topics that could not be attached again, with the server's refusal. A
+  /// group the user is no longer in is one, with code 404: the client asks
+  /// before it attaches a group again, since attaching would join it.
   final Map<String, ServerException> lostTopics;
 
   @override

@@ -317,6 +317,10 @@ final class TinodeClient {
   /// member; `[]` then means they aren't one. On `me`, [chat] asks for that
   /// one chat, with its `public`; `[]` then means the user has no such chat.
   ///
+  /// It needs the topic attached, but for the user's own subscription to a
+  /// chat: on a [topic] that isn't attached only that one comes, with
+  /// `deleted` if they were in it once, and 404 if they never were.
+  ///
   /// With [ifModifiedSince] only the subscriptions changed since come back,
   /// and those removed since carry `deleted`. A `public` or `private` left
   /// out of them is unchanged, not cleared. Nothing changed gives `[]`.

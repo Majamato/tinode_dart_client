@@ -76,6 +76,19 @@ void main() {
     expect(chats.map((c) => c.topic), isNot(contains(group)));
   });
 
+  test('who is not in the chat hears that messages were deleted, not '
+      'which', () async {
+    final seq = (await owner.publish(group, const PlainText('oops'))).seq;
+    final heard = nextOnMe(member, group, PresenceEvent.deleted);
+    final deleteId = await owner.deleteMessages(group, [
+      SeqRange(seq, seq + 1),
+    ], hard: true);
+
+    final pres = await heard;
+    expect(pres.lastDeleteId, deleteId);
+    expect(pres.deletedRanges, isEmpty);
+  });
+
   test('deleting a 1:1 chat leaves the peer their side', () async {
     final ownerId = owner.userId!;
     await owner.subscribe(memberId);

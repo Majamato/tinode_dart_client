@@ -43,9 +43,10 @@ final class TinodeConfig {
   final Duration probeTimeout;
 
   /// Whether the session runs in the background, e.g. to fetch what a push
-  /// announced while the app is closed (`hi` with `bkg`): the server tells
-  /// others the user is online only after 5 seconds, so a short fetch never
-  /// shows them online.
+  /// announced while the app is closed (`hi` with `bkg`): the server should
+  /// tell others the user is online only after 5 seconds. Servers up to now
+  /// ignore it and do so as soon as `me` is attached, so leave `me` out of a
+  /// fetch that shouldn't show them online.
   final bool background;
 
   /// A copy with the given fields replaced; null keeps a field as it is.

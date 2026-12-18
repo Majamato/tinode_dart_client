@@ -7,11 +7,15 @@ import 'package:tinode_dart_client/src/client/tinode_config.dart';
 import 'package:tinode_dart_client/src/connection/backoff.dart';
 import 'package:tinode_dart_client/src/connection/connection.dart';
 import 'package:tinode_dart_client/src/errors.dart';
+import 'package:tinode_dart_client/src/model/topic_kind.dart';
 import 'package:tinode_dart_client/src/protocol/server/server_message.dart';
 import 'package:web_socket/web_socket.dart';
 
 /// The code of an unsolicited `ctrl` saying the server detached a topic.
 const _evicted = 205;
+
+/// The refusal reported for a group the user is no longer in.
+const _notAMember = ServerException(404, 'no longer a member');
 
 /// Opens the WebSocket to the server's channels URI.
 typedef SocketConnector = Future<WebSocket> Function(Uri uri);
@@ -203,6 +207,12 @@ final class ConnectionSupervisor {
         ...attached.where((t) => t != 'me'),
       ]) {
         try {
+          // Attaching joins a group: one this user was removed from
+          // meanwhile would take them back.
+          if (TopicKind.of(topic) == TopicKind.group &&
+              !await connection.isMember(topic)) {
+            throw _notAMember;
+          }
           await connection.attach(topic);
         } on ServerException catch (e) {
           lost[topic] = e;

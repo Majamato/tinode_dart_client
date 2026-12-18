@@ -100,6 +100,16 @@ void main() {
     },
   );
 
+  /// Answers [get] with the user's own subscription to the group.
+  void membership(Json get, Json sub) => server.send({
+    'meta': {
+      'id': get['id'],
+      'topic': get['topic'],
+      'ts': '2026-10-04T09:00:00.000Z',
+      'sub': [sub],
+    },
+  });
+
   test('a created group is attached again by its real name', () async {
     await connect();
     await login('tok1');
@@ -113,6 +123,9 @@ void main() {
       await server.next('login'),
       params: {'user': 'usrA', 'token': 'tok2'},
     );
+    membership(await server.next('get'), {
+      'acs': {'mode': 'JRWPASDO'},
+    });
     final again = await server.next('sub');
     expect(again, {'id': isA<String>(), 'topic': 'grpX'});
     server.ctrl(again);
@@ -275,7 +288,10 @@ void main() {
     await attach('grpX');
 
     await drop();
-    server.ctrl(await server.next('sub'), code: 403);
+    // It won't say whether the user is in it: attaching tells.
+    server
+      ..ctrl(await server.next('get'), code: 500)
+      ..ctrl(await server.next('sub'), code: 403);
     expect(
       await statuses.next,
       isA<Connected>().having(
@@ -287,6 +303,42 @@ void main() {
 
     await drop();
     expect(await statuses.next, const Connected());
+    await server.expectNoMorePackets();
+  });
+
+  test('a group the user was removed from meanwhile is not joined '
+      'again', () async {
+    await connect();
+    await attach('me');
+    await attach('grpX');
+    await attach('grpY');
+    await attach('grpZ');
+
+    await drop();
+    server.ctrl(await server.next('sub'));
+    final asked = await server.next('get');
+    expect((asked['topic'], asked['what']), ('grpX', 'sub'));
+    membership(asked, {'deleted': '2026-10-04T09:00:00.000Z'});
+    final unknown = await server.next('get');
+    expect(unknown['topic'], 'grpY');
+    server.ctrl(unknown, code: 404);
+    final kept = await server.next('get');
+    expect(kept['topic'], 'grpZ');
+    membership(kept, {
+      'acs': {'mode': 'JRWPS'},
+    });
+    final sub = await server.next('sub');
+    expect(sub['topic'], 'grpZ');
+    server.ctrl(sub);
+
+    expect(
+      await statuses.next,
+      isA<Connected>().having(
+        (s) => {for (final e in s.lostTopics.entries) e.key: e.value.code},
+        'lost',
+        {'grpX': 404, 'grpY': 404},
+      ),
+    );
     await server.expectNoMorePackets();
   });
 

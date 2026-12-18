@@ -64,6 +64,22 @@ extension Requests on Connection {
     }
   }
 
+  /// Whether the user is in the group [topic], which must not be attached:
+  /// then the server answers with their own subscription alone, with
+  /// `deleted` once they are out. True when it won't say.
+  Future<bool> isMember(String topic) async {
+    try {
+      return switch (await request(Get.sub(topic))) {
+        MetaMessage(:final subscriptions) => subscriptions.any(
+          (s) => s.deleted == null,
+        ),
+        _ => false,
+      };
+    } on ServerException catch (e) {
+      return e.code != 404;
+    }
+  }
+
   /// Returns the topic's real name. Retries `503 locked`, which the server
   /// sends while it loads the topic, e.g. when both sides of a P2P chat
   /// attach at once.
