@@ -129,11 +129,19 @@ final class FakeConnector {
   int refuse = 0;
   int connects = 0;
 
+  /// Keeps the next connect waiting until it completes, like a socket on a
+  /// network that is barely up; those after it open at once.
+  Completer<void>? holdNext;
+
   Future<WebSocket> call(Uri uri) async {
     connects++;
     if (refuse > 0) {
       refuse--;
       throw WebSocketException('refused');
+    }
+    if (holdNext case final hold?) {
+      holdNext = null;
+      await hold.future;
     }
     final server = FakeServer();
     _servers.add(server);

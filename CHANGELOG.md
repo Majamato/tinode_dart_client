@@ -9,6 +9,10 @@
   (`hi` with `bkg`), so the server defers its online status by 5 seconds and a
   short fetch never shows the user online. Servers up to now ignore it: what
   shows a user online is attaching `me`, so such a fetch must do without.
+- **Fix:** after a network change the client could say `Connected` while every request failed with
+  `ConnectionClosedException`, for good: a socket still opening for an attempt that `resume` had
+  replaced took the place of the new one. Such a socket is now closed at once, also after a suspend
+  or a close.
 - **Fix:** a reconnect no longer puts the user back in a group they were removed
   from meanwhile. The server takes attaching as joining, so the client now asks
   whether they are still in each group before it attaches it again; one they

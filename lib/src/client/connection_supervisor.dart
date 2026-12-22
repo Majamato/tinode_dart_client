@@ -119,13 +119,25 @@ final class ConnectionSupervisor {
     await _shutDown(null);
   }
 
-  /// Opens a socket and says `hi` on it.
+  /// Opens a socket and says `hi` on it. Throws if the link is torn down
+  /// meanwhile, e.g. for a newer attempt.
   Future<(Connection, ServerInfo)> _handshake() async {
+    final epoch = _epoch;
     final WebSocket socket;
     try {
       socket = await _connector(_config.channelsUri);
     } on Exception catch (e) {
       throw ServerUnreachableException(e);
+    }
+    if (epoch != _epoch) {
+      // Opened too late, maybe after a newer attempt's socket: [_connection]
+      // is not this one's to replace.
+      try {
+        await socket.close(1000);
+      } on WebSocketConnectionClosed {
+        // The server got there first.
+      }
+      throw const ConnectionClosedException('overtaken');
     }
     // Held from the start, so a suspend or close mid-handshake ends it.
     final connection = _connection = Connection(

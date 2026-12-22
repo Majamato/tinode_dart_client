@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:async/async.dart';
 import 'package:test/test.dart';
 import 'package:tinode_dart_client/tinode_dart_client.dart';
@@ -455,6 +457,53 @@ void main() {
       expect(await statuses.next, const Suspended());
       expect(await server.closedByClient, 1000);
       await connector.expectNoConnect();
+    });
+
+    test('a socket that opens after the attempt that replaced it is closed, '
+        'and the link works', () async {
+      await connect();
+      final hold = connector.holdNext = Completer<void>();
+      await server.close();
+      expect(await statuses.next, reconnecting(1));
+      // The retry waits for its socket when the network changes.
+      while (connector.connects < 2) {
+        await Future<void>.delayed(const Duration(milliseconds: 1));
+      }
+      client.resume();
+      expect(await statuses.next, reconnecting(2));
+      server = await connector.next();
+      final hi = await server.next('hi');
+
+      hold.complete();
+      final late = await connector.next();
+      expect(await late.closedByClient, 1000);
+      await late.expectNoMorePackets();
+
+      server.ctrl(hi, code: 201, params: {'ver': '0.25'});
+      expect(await statuses.next, const Connected());
+      await attach('usrBob');
+
+      // It notices this link's drop too.
+      await server.close();
+      expect(await statuses.next, reconnecting(1));
+    });
+
+    test('a socket that opens after a suspend is closed', () async {
+      await connect();
+      final hold = connector.holdNext = Completer<void>();
+      await server.close();
+      await statuses.next;
+      while (connector.connects < 2) {
+        await Future<void>.delayed(const Duration(milliseconds: 1));
+      }
+      client.suspend();
+      expect(await statuses.next, const Suspended());
+
+      hold.complete();
+      final late = await connector.next();
+      expect(await late.closedByClient, 1000);
+      await late.expectNoMorePackets();
+      expect(client.status, const Suspended());
     });
   });
 
