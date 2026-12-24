@@ -223,7 +223,10 @@ final class ConnectionSupervisor {
   Future<void> _recover(int epoch) async {
     try {
       final (connection, info) = await _handshake();
-      if (epoch != _epoch) return connection.close();
+      if (epoch != _epoch) {
+        await connection.close();
+        return;
+      }
       _adopt(connection, info);
 
       LoginResult? login;

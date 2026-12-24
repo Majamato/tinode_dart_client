@@ -1,5 +1,6 @@
 ## Unreleased
 
+- `http` 1.6.0 or later is required. The package didn't compile with 1.5.0, which it allowed.
 - `getSubscriptions(chat:)` and `Get.sub(chat:)`: on `me`, ask for one chat
   (`sub: {topic: …}`), with its `public`. The doc of `getSubscriptions` says the
   server cuts its answer at `max_results` without saying so.

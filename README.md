@@ -227,7 +227,7 @@ The callee sees the call as a message whose `head.callState` is
 `CallState.started`, attaches the topic, and answers with `ringing`, `accept`
 and the WebRTC `answer`. The server updates the call message as the call goes
 on (`accepted`, then `finished`, `missed`, `declined`…). See the
-[glossary](docs/glossary.md#calls) for the whole flow.
+[glossary](doc/glossary.md#calls) for the whole flow.
 
 ## Attachments
 

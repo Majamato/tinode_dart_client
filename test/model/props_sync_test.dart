@@ -1,3 +1,7 @@
+// Reads the package's sources from disk.
+@TestOn('vm')
+library;
+
 import 'dart:io';
 
 import 'package:analyzer/dart/analysis/features.dart';
