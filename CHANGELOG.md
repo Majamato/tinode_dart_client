@@ -9,6 +9,10 @@
   (`hi` with `bkg`), so the server defers its online status by 5 seconds and a
   short fetch never shows the user online. Servers up to now ignore it: what
   shows a user online is attaching `me`, so such a fetch must do without.
+- **Fix:** on a network that takes the connection but never answers, the client could stay
+  `Reconnecting` until the network changed. An attempt whose socket doesn't open within
+  `TinodeConfig.connectTimeout` (new, 10 seconds) now fails with `ServerUnreachableException`, and the
+  usual retry follows. `TinodeClient.connect` fails the same way.
 - **Fix:** after a network change the client could say `Connected` while every request failed with
   `ConnectionClosedException`, for good: a socket still opening for an attempt that `resume` had
   replaced took the place of the new one. Such a socket is now closed at once, also after a suspend

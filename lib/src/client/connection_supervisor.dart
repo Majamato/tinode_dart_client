@@ -125,18 +125,14 @@ final class ConnectionSupervisor {
     final epoch = _epoch;
     final WebSocket socket;
     try {
-      socket = await _connector(_config.channelsUri);
+      socket = await _openSocket();
     } on Exception catch (e) {
       throw ServerUnreachableException(e);
     }
     if (epoch != _epoch) {
       // Opened too late, maybe after a newer attempt's socket: [_connection]
       // is not this one's to replace.
-      try {
-        await socket.close(1000);
-      } on WebSocketConnectionClosed {
-        // The server got there first.
-      }
+      await _discard(socket);
       throw const ConnectionClosedException('overtaken');
     }
     // Held from the start, so a suspend or close mid-handshake ends it.
@@ -154,6 +150,28 @@ final class ConnectionSupervisor {
     } on Object {
       await connection.close();
       rethrow;
+    }
+  }
+
+  /// Opens a socket, or throws a [TimeoutException] after
+  /// [TinodeConfig.connectTimeout]. Opening one can't be cancelled, so one
+  /// that opens later is closed then.
+  Future<WebSocket> _openSocket() async {
+    final opening = _connector(_config.channelsUri);
+    try {
+      return await opening.timeout(_config.connectTimeout);
+    } on TimeoutException {
+      unawaited(opening.then(_discard).catchError((Object _) {}));
+      rethrow;
+    }
+  }
+
+  /// Closes a [socket] that nothing has used.
+  static Future<void> _discard(WebSocket socket) async {
+    try {
+      await socket.close(1000);
+    } on WebSocketConnectionClosed {
+      // The server got there first.
     }
   }
 

@@ -685,6 +685,11 @@ Where the client's link stands: `Connected`, `Reconnecting` (with the attempt an
 or the server refused the session, such as an expired token).
 *In this package:* `ConnectionStatus`, `TinodeClient.status` and `statusChanges`.
 
+**Connect timeout**
+How long an attempt waits for its socket to open. Some networks take the connection but never
+answer: the attempt then fails like one the server refused, and a reconnect goes on to the next.
+*In this package:* `TinodeConfig.connectTimeout`; `requestTimeout` covers the `hi` that follows.
+
 **Probe**
 A bare `1` frame; the server answers `0`. Mobile networks can kill a socket without closing it, so
 after a quiet spell the client probes, and a probe without any answer ends the socket. After the

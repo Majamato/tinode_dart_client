@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:async/async.dart';
 import 'package:test/test.dart';
 import 'package:tinode_dart_client/tinode_dart_client.dart';
+import 'package:web_socket/web_socket.dart';
 
 import '../support/fake_server.dart';
 
@@ -13,6 +14,7 @@ TinodeConfig configWith({
   ),
   Duration? probeAfter,
   Duration probeTimeout = const Duration(milliseconds: 50),
+  Duration connectTimeout = const Duration(seconds: 10),
 }) => TinodeConfig(
   server: Uri.parse('ws://localhost:6060'),
   apiKey: 'key',
@@ -20,12 +22,20 @@ TinodeConfig configWith({
   reconnect: reconnect,
   probeAfter: probeAfter,
   probeTimeout: probeTimeout,
+  connectTimeout: connectTimeout,
 );
 
 Matcher reconnecting(int attempt, {Matcher cause = anything}) =>
     isA<Reconnecting>()
         .having((s) => s.attempt, 'attempt', attempt)
         .having((s) => s.cause, 'cause', cause);
+
+/// What an attempt that never got an answer fails with.
+final Matcher isConnectTimeout = isA<ServerUnreachableException>().having(
+  (e) => e.error,
+  'error',
+  isA<TimeoutException>(),
+);
 
 void main() {
   late FakeConnector connector;
@@ -504,6 +514,222 @@ void main() {
       expect(await late.closedByClient, 1000);
       await late.expectNoMorePackets();
       expect(client.status, const Suspended());
+    });
+  });
+
+  group('a network that never answers', () {
+    const limit = Duration(milliseconds: 40);
+    final config = configWith(connectTimeout: limit);
+
+    /// Drops the link; the retry then waits for a socket until the returned
+    /// completer lets it open.
+    Future<Completer<void>> dropAndHang() async {
+      final hold = connector.holdNext = Completer<void>();
+      await server.close();
+      expect(await statuses.next, reconnecting(1));
+      return hold;
+    }
+
+    /// Waits until the client has tried to connect [count] times in total.
+    Future<void> attempts(int count) async {
+      while (connector.connects < count) {
+        await Future<void>.delayed(const Duration(milliseconds: 1));
+      }
+    }
+
+    test('is given up on, and the next attempt restores the session', () async {
+      await connect(config);
+      await login('tok1');
+      await attach('me');
+      await dropAndHang();
+
+      expect(await statuses.next, reconnecting(2, cause: isConnectTimeout));
+      server = await connector.next();
+      await server.handshake();
+      final relogin = await server.next('login');
+      expect(relogin['secret'], 'tok1');
+      server.ctrl(relogin, params: {'user': 'usrA', 'token': 'tok2'});
+      final sub = await server.next('sub');
+      expect(sub['topic'], 'me');
+      server.ctrl(sub);
+      expect(await statuses.next, isA<Connected>());
+      expect(connector.connects, 3);
+    });
+
+    test('is tried again as often as it takes', () async {
+      await connect(config);
+      await dropAndHang();
+      for (final attempt in [2, 3, 4]) {
+        // The one before it hangs already; the last one gets through.
+        await attempts(attempt);
+        if (attempt < 4) connector.holdNext = Completer<void>();
+        expect(
+          await statuses.next,
+          reconnecting(attempt, cause: isConnectTimeout),
+        );
+      }
+      server = await connector.next();
+      await server.handshake();
+      expect(await statuses.next, const Connected());
+
+      // A recovered link counts its attempts from 1 again.
+      await server.close();
+      expect(await statuses.next, reconnecting(1));
+    });
+
+    test('a socket that opens after its limit is closed, and leaves the '
+        'newer link alone', () async {
+      await connect(config);
+      final hold = await dropAndHang();
+      expect(await statuses.next, reconnecting(2, cause: isConnectTimeout));
+      server = await connector.next();
+      await server.handshake();
+      expect(await statuses.next, const Connected());
+
+      hold.complete();
+      final late = await connector.next();
+      expect(await late.closedByClient, 1000);
+      await late.expectNoMorePackets();
+
+      // The newer link still carries requests, and its drop is noticed.
+      expect(client.status, const Connected());
+      await attach('usrB');
+      await server.close();
+      expect(await statuses.next, reconnecting(1));
+    });
+
+    test('a socket that opens while the next attempt waits is closed '
+        'too', () async {
+      await connect(
+        configWith(
+          connectTimeout: limit,
+          reconnect: const ReconnectPolicy(
+            base: Duration(hours: 1),
+            cap: Duration(hours: 1),
+          ),
+        ),
+      );
+      final hold = connector.holdNext = Completer<void>();
+      await server.close();
+      expect(await statuses.next, reconnecting(1));
+      client.resume();
+      expect(await statuses.next, reconnecting(2));
+      expect(await statuses.next, reconnecting(3, cause: isConnectTimeout));
+
+      hold.complete();
+      final late = await connector.next();
+      expect(await late.closedByClient, 1000);
+      await late.expectNoMorePackets();
+      expect(client.status, isA<Reconnecting>());
+    });
+
+    test('one that fails after its limit changes nothing', () async {
+      await connect(config);
+      final hold = await dropAndHang();
+      expect(await statuses.next, reconnecting(2, cause: isConnectTimeout));
+      server = await connector.next();
+      await server.handshake();
+      expect(await statuses.next, const Connected());
+
+      // An error nobody handles would fail this test.
+      hold.completeError(WebSocketException('reset'));
+      await connector.expectNoConnect();
+      expect(client.status, const Connected());
+    });
+
+    test('a slow socket within the limit is kept, for good', () async {
+      const wide = Duration(milliseconds: 300);
+      await connect(configWith(connectTimeout: wide));
+      final hold = await dropAndHang();
+      await attempts(2);
+      await Future<void>.delayed(wide ~/ 6);
+      hold.complete();
+      server = await connector.next();
+      await server.handshake();
+      expect(await statuses.next, const Connected());
+
+      // The limit's time passes, and nothing ends the link.
+      await connector.expectNoConnect(wait: wide + limit);
+      expect(client.status, const Connected());
+      await attach('usrB');
+    });
+
+    test('the limit is for opening the socket, not for the hi', () async {
+      await connect(config);
+      await server.close();
+      expect(await statuses.next, reconnecting(1));
+      server = await connector.next();
+      final hi = await server.next('hi');
+      await Future<void>.delayed(limit * 3);
+      server.ctrl(hi, code: 201, params: {'ver': '0.25'});
+      expect(await statuses.next, const Connected());
+      expect(connector.connects, 2);
+    });
+
+    test('resume replaces a waiting attempt, whose limit then changes '
+        'nothing', () async {
+      await connect(config);
+      await dropAndHang();
+      await attempts(2);
+      client.resume();
+      expect(await statuses.next, reconnecting(2, cause: isNull));
+      server = await connector.next();
+      await server.handshake();
+      expect(await statuses.next, const Connected());
+
+      await connector.expectNoConnect(wait: limit * 3);
+      expect(client.status, const Connected());
+      await attach('usrB');
+    });
+
+    test('a suspend or a close meanwhile stands', () async {
+      await connect(config);
+      await dropAndHang();
+      await attempts(2);
+      client.suspend();
+      expect(await statuses.next, const Suspended());
+      await connector.expectNoConnect(wait: limit * 3);
+      expect(client.status, const Suspended());
+
+      connector.holdNext = Completer<void>();
+      client.resume();
+      expect(await statuses.next, isA<Reconnecting>());
+      await attempts(3);
+      await client.close();
+      expect(await statuses.next, const Disconnected());
+      await connector.expectNoConnect(wait: limit * 3);
+      expect(await statuses.hasNext, isFalse);
+    });
+
+    test('fails the first connect, and closes its socket if it opens '
+        'later', () async {
+      await connect(); // For tearDown.
+      final hold = connector.holdNext = Completer<void>();
+      await expectLater(
+        TinodeClient.connect(config, connector: connector.call),
+        throwsA(isConnectTimeout),
+      );
+      hold.complete();
+      final late = await connector.next();
+      expect(await late.closedByClient, 1000);
+      await late.expectNoMorePackets();
+    });
+
+    test('does not stop a restored session from logging in', () async {
+      connector.holdNext = Completer<void>();
+      client = TinodeClient.restore(
+        config,
+        token: 'tok1',
+        connector: connector.call,
+      );
+      statuses = StreamQueue(client.statusChanges);
+      expect(await statuses.next, reconnecting(2, cause: isConnectTimeout));
+      server = await connector.next();
+      await server.handshake();
+      final login = await server.next('login');
+      expect(login['secret'], 'tok1');
+      server.ctrl(login, params: {'user': 'usrA', 'token': 'tok2'});
+      expect(await statuses.next, isA<Connected>());
     });
   });
 

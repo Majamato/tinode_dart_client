@@ -9,6 +9,7 @@ final class TinodeConfig {
     required this.userAgent,
     this.language,
     this.platform,
+    this.connectTimeout = const Duration(seconds: 10),
     this.requestTimeout = const Duration(seconds: 10),
     this.reconnect = const ReconnectPolicy(),
     this.probeAfter = const Duration(seconds: 25),
@@ -32,6 +33,11 @@ final class TinodeConfig {
   /// to it (`TinodeClient.setDeviceToken`). The server reads it from the
   /// first `hi` only; without it, it guesses from [userAgent].
   final DevicePlatform? platform;
+
+  /// How long the socket may take to open before the attempt fails with
+  /// `ServerUnreachableException`, and a reconnect goes on to the next one.
+  /// Some networks take the connection but never answer.
+  final Duration connectTimeout;
   final Duration requestTimeout;
   final ReconnectPolicy reconnect;
 
@@ -56,6 +62,7 @@ final class TinodeConfig {
     String? userAgent,
     String? language,
     DevicePlatform? platform,
+    Duration? connectTimeout,
     Duration? requestTimeout,
     ReconnectPolicy? reconnect,
     Duration? probeAfter,
@@ -67,6 +74,7 @@ final class TinodeConfig {
     userAgent: userAgent ?? this.userAgent,
     language: language ?? this.language,
     platform: platform ?? this.platform,
+    connectTimeout: connectTimeout ?? this.connectTimeout,
     requestTimeout: requestTimeout ?? this.requestTimeout,
     reconnect: reconnect ?? this.reconnect,
     probeAfter: probeAfter ?? this.probeAfter,
