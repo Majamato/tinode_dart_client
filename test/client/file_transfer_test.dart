@@ -185,7 +185,15 @@ void main() {
               .having((e) => e.error, 'error', isA<http.ClientException>()),
         ),
       );
-    });
+    }, testOn: 'vm');
+
+    // Browsers read the whole body before they connect.
+    test('in browsers it throws ServerUnreachableException', () async {
+      await logIn();
+      handler = (request, _) async =>
+          throw http.ClientException('Connection reset', request.url);
+      await expectLater(upload(), throwsA(isA<ServerUnreachableException>()));
+    }, testOn: 'browser');
 
     test('a 307 sends the file again, read from the start', () async {
       await logIn();
