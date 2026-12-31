@@ -280,8 +280,10 @@ client reconnects. Credentials go only to the server's own origin, as headers:
 a `ref` elsewhere, or a redirect to storage elsewhere, is fetched without them.
 A refusal throws `ServerException` (413 means too large, see
 `serverInfo.maxFileUploadSize`), a network failure
-`ServerUnreachableException`, and completing an `abortTrigger` cancels a
-transfer with `TransferAbortedException`. On the web, the server's
+`ServerUnreachableException`, a connection cut while a file goes up
+`UploadInterruptedException`, and completing an `abortTrigger` cancels a
+transfer with `TransferAbortedException`. A server may also hang up on a file
+far over its limit, so compare the size with the limit first. On the web, the server's
 `cors_origins` must allow the app, and the browser buffers uploads, so
 progress jumps.
 

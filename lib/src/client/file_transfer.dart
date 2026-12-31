@@ -10,6 +10,10 @@ import 'package:tinode_dart_client/src/json/json_reader.dart';
 /// How many redirects a download follows.
 const maxRedirects = 5;
 
+/// Whether the HTTP client reads the whole body before it connects, as in
+/// browsers: a body that was read says nothing about the connection.
+const _buffersBody = bool.fromEnvironment('dart.library.js_interop');
+
 /// Uploads and downloads over HTTP, logged in with the session's latest
 /// token. Credentials go only to the server's own origin, as headers.
 final class FileTransfer {
@@ -59,7 +63,14 @@ final class FileTransfer {
                 contentType: _mediaType(mimeType),
               ),
             );
-      final response = await _send(request, abort);
+      final http.StreamedResponse response;
+      try {
+        response = await _send(request, abort);
+      } on ServerUnreachableException catch (e) {
+        // The body is read only once connected.
+        if (sent == 0 || _buffersBody) rethrow;
+        throw UploadInterruptedException(e.error, sent: sent, total: length);
+      }
       // The server asks to send it elsewhere: once, from the start.
       if (response.statusCode == 307 && attempt == 1) {
         if (response.headers['location'] case final location?) {

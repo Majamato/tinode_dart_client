@@ -75,6 +75,26 @@ final class ServerUnreachableException extends TinodeException {
   String toString() => 'ServerUnreachableException($error)';
 }
 
+/// The connection was cut while a file was going up, after [sent] of its
+/// [total] bytes were handed to the network: the network dropped, or the
+/// server, or a proxy before it, refused the file and hung up without
+/// waiting for the rest. [error] is the HTTP client's own exception.
+final class UploadInterruptedException extends TinodeException {
+  const UploadInterruptedException(
+    this.error, {
+    required this.sent,
+    required this.total,
+  });
+
+  final Object error;
+  final int sent;
+  final int total;
+
+  @override
+  String toString() =>
+      'UploadInterruptedException($error after $sent of $total bytes)';
+}
+
 /// An upload or download was cancelled through its `abortTrigger`.
 final class TransferAbortedException extends TinodeException {
   const TransferAbortedException(this.url);

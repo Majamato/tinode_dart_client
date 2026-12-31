@@ -575,8 +575,12 @@ final class TinodeClient {
   /// [onProgress] counts the bytes handed to the HTTP client; in browsers,
   /// which buffer the body, it jumps. Completing [abortTrigger] cancels the
   /// upload with [TransferAbortedException]. The server refusing the file
-  /// throws [ServerException] (413: too large), and a network failure
-  /// [ServerUnreachableException].
+  /// throws [ServerException] (413: too large), a server that can't be
+  /// reached [ServerUnreachableException], and a connection cut halfway
+  /// [UploadInterruptedException]. The last is also what a file far over
+  /// the server's limit may end in, as the server hangs up on it: compare
+  /// [length] with [ServerInfo.maxFileUploadSize] first. Browsers can't
+  /// tell the two apart, and throw [ServerUnreachableException] for both.
   Future<UploadResult> upload(
     Stream<List<int>> Function() openRead, {
     required int length,

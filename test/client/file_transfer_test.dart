@@ -173,11 +173,18 @@ void main() {
       );
     });
 
-    test('a network failure throws ServerUnreachableException', () async {
+    test('a cut connection throws UploadInterruptedException', () async {
       await logIn();
       handler = (request, _) async =>
           throw http.ClientException('Connection reset', request.url);
-      await expectLater(upload(), throwsA(isA<ServerUnreachableException>()));
+      await expectLater(
+        upload(),
+        throwsA(
+          isA<UploadInterruptedException>()
+              .having((e) => (e.sent, e.total), 'sent and total', (5, 5))
+              .having((e) => e.error, 'error', isA<http.ClientException>()),
+        ),
+      );
     });
 
     test('a 307 sends the file again, read from the start', () async {

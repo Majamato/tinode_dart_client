@@ -1,5 +1,8 @@
 ## Unreleased
 
+- **Breaking:** `upload` throws the new `UploadInterruptedException`, not `ServerUnreachableException`, when
+  the connection is cut after the file started to go. A server that refuses a large file hangs up halfway,
+  which looked like a server that can't be reached. In browsers nothing changes.
 - `http` 1.6.0 or later is required. The package didn't compile with 1.5.0, which it allowed.
 - `getSubscriptions(chat:)` and `Get.sub(chat:)`: on `me`, ask for one chat
   (`sub: {topic: …}`), with its `public`. The doc of `getSubscriptions` says the
