@@ -475,6 +475,9 @@ evicted topic after a reconnect.
 **Deleting an account** (`del what=user`)
 Deletes the logged-in user, their subscriptions and the topics they own. The server evicts all their
 sessions (`ctrl` 205 without a topic), answers, then drops the sockets; logging in again is 401.
+The other user of a p2p topic keeps their subscription, listed without a `public`, but attaching it
+or asking for its description is 404. They get `pres gone` on `me` only while the server has the
+topic loaded, before the user is deleted. Groups the user was in are told nothing.
 *In this package:* `TinodeClient.deleteAccount`, which then closes the client.
 
 ---
